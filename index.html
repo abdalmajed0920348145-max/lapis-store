@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لابس</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Tahoma, Arial, sans-serif; background: #ffffff; color: #222; }
+  header { background: #c8102e; color: #fff; text-align: center; padding: 28px 16px; position: relative; }
+  header h1 { font-size: 2rem; }
+  header p { margin-top: 6px; opacity: .9; }
+  #cartBtn { position: absolute; left: 16px; top: 20px; background: #fff; color: #c8102e; border: none; border-radius: 20px; padding: 8px 16px; font-weight: bold; cursor: pointer; font-size: 1rem; }
+  .tools { max-width: 1100px; margin: 20px auto 0; padding: 0 24px; }
+  #search { width: 100%; padding: 10px 14px; border: 2px solid #c8102e; border-radius: 8px; font-size: 1rem; }
+  .cats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .cat { background: #fff; color: #c8102e; border: 2px solid #c8102e; border-radius: 20px; padding: 6px 16px; cursor: pointer; font-size: .95rem; }
+  .cat.active { background: #c8102e; color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; padding: 24px; max-width: 1100px; margin: 0 auto; }
+  .card { border: 2px solid #c8102e; border-radius: 10px; overflow: hidden; background: #fff; aspect-ratio: 1 / 1; display: flex; flex-direction: column; }
+  .card img { width: 100%; flex: 1; min-height: 0; object-fit: cover; background: #f2f2f2; }
+  .info { padding: 10px; text-align: center; }
+  .name { font-weight: bold; }
+  .price { color: #c8102e; font-weight: bold; margin-top: 4px; }
+  .card { position: relative; }
+  .badge { position: absolute; top: 8px; right: 8px; background: #c8102e; color: #fff; padding: 3px 10px; border-radius: 12px; font-size: .8rem; font-weight: bold; z-index: 1; }
+  .card.soldout { filter: grayscale(1); opacity: .6; }
+  .card.soldout .badge { background: #555; }
+  .btn:disabled { background: #999; cursor: not-allowed; }
+  .btn { display: inline-block; margin-top: 8px; background: #c8102e; color: #fff; padding: 6px 14px; border: none; border-radius: 6px; font-size: .9rem; cursor: pointer; }
+  #panel { position: fixed; top: 0; left: 0; width: 320px; max-width: 100%; height: 100%; background: #fff; border-right: 3px solid #c8102e; padding: 16px; transform: translateX(-100%); transition: transform .25s; overflow-y: auto; z-index: 10; }
+  #panel.open { transform: translateX(0); }
+  #panel h2 { color: #c8102e; margin-bottom: 12px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; gap: 8px; }
+  .qty button { background: #c8102e; color: #fff; border: none; border-radius: 4px; width: 26px; height: 26px; cursor: pointer; }
+  #total { font-weight: bold; margin: 14px 0; color: #c8102e; }
+  #send { width: 100%; background: #c8102e; color: #fff; border: none; border-radius: 8px; padding: 12px; font-size: 1rem; cursor: pointer; }
+  #close { background: none; border: none; font-size: 1.4rem; cursor: pointer; float: left; color: #c8102e; }
+  footer { background: #c8102e; color: #fff; text-align: center; padding: 14px; margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <button id="cartBtn" onclick="togglePanel()">السلة (<span id="count">0</span>)</button>
+  <h1>لابس</h1>
+  <p>متجر القرطاسية</p>
+</header>
+
+<div class="tools">
+  <input id="search" type="search" placeholder="ابحث عن منتج...">
+  <div class="cats" id="cats"></div>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div id="panel">
+  <button id="close" onclick="togglePanel()">×</button>
+  <h2>سلتك</h2>
+  <div id="items"></div>
+  <div id="total"></div>
+  <button id="send" onclick="sendOrder()">أرسل الطلب عبر واتساب</button>
+</div>
+
+<footer>للطلب تواصل معنا على واتساب</footer>
+
+<script>
+  // ===== غيّر هنا فقط =====
+  // رقم الواتساب بدون صفر وبدون زائد، مع كود الدولة
+  const whatsapp = "218910000000";
+  const currency = "د.ل";
+
+  // كل منتج: الاسم، السعر، رابط الصورة، التصنيف
+  // اختياري: badge: "جديد" يضيف شارة، و soldout: true يحوله إلى نفد
+  const products = [
+    { name: "دفتر ملاحظات", price: 15, image: "images/notebook.jpg", cat: "دفاتر", badge: "الأكثر طلباً" },
+    { name: "قلم حبر", price: 5, image: "images/pen.jpg", cat: "أقلام" },
+    { name: "دفتر رسم", price: 18, image: "images/sketchbook.jpg", cat: "فنون", badge: "جديد" },
+    { name: "علبة ألوان خشبية", price: 25, image: "images/pencils.jpg", cat: "فنون" },
+    { name: "ألوان مائية", price: 28, image: "images/watercolor.jpg", cat: "فنون", soldout: true },
+    { name: "مقلمة قماش", price: 12, image: "images/pencilcase.jpg", cat: "أدوات" },
+    { name: "ملصقات ملاحظات", price: 6, image: "images/stickynotes.jpg", cat: "أدوات" },
+    { name: "طقم أقلام تحديد", price: 22, image: "images/markers.jpg", cat: "أقلام" },
+    { name: "مفكرة جلد", price: 30, image: "images/planner.jpg", cat: "دفاتر" },
+    { name: "حقيبة قماش", price: 20, image: "images/bag.jpg", cat: "أدوات" }
+  ];
+  // ========================
+
+  let cart = JSON.parse(localStorage.getItem("labsCart") || "{}");
+  let activeCat = "الكل";
+  const grid = document.getElementById("grid");
+  const searchBox = document.getElementById("search");
+
+  const cats = ["الكل", ...new Set(products.map(p => p.cat))];
+  const catsDiv = document.getElementById("cats");
+  cats.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "cat" + (c === "الكل" ? " active" : "");
+    b.textContent = c;
+    b.onclick = () => {
+      activeCat = c;
+      document.querySelectorAll(".cat").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      render();
+    };
+    catsDiv.appendChild(b);
+  });
+
+  function render() {
+    const q = searchBox.value.trim();
+    grid.innerHTML = "";
+    products.forEach((p, i) => {
+      if (activeCat !== "الكل" && p.cat !== activeCat) return;
+      if (q && !p.name.includes(q)) return;
+      const tag = p.soldout ? "نفد" : (p.badge || "");
+      grid.innerHTML += `
+        <div class="card ${p.soldout ? "soldout" : ""}">
+          ${tag ? `<span class="badge">${tag}</span>` : ""}
+          <img src="${p.image}" alt="${p.name}">
+          <div class="info">
+            <div class="name">${p.name}</div>
+            <div class="price">${p.price} ${currency}</div>
+            <button class="btn" ${p.soldout ? "disabled" : ""} onclick="addToCart(${i})">${p.soldout ? "نفد" : "أضف للسلة"}</button>
+          </div>
+        </div>`;
+    });
+  }
+  searchBox.addEventListener("input", render);
+
+  function addToCart(i) { cart[i] = (cart[i] || 0) + 1; updateCart(); }
+  function change(i, d) { cart[i] += d; if (cart[i] <= 0) delete cart[i]; updateCart(); }
+  function togglePanel() { document.getElementById("panel").classList.toggle("open"); }
+
+  function updateCart() {
+    localStorage.setItem("labsCart", JSON.stringify(cart));
+    const items = document.getElementById("items");
+    let total = 0, count = 0;
+    items.innerHTML = "";
+    Object.keys(cart).forEach(i => {
+      const p = products[i], n = cart[i];
+      total += p.price * n; count += n;
+      items.innerHTML += `
+        <div class="row">
+          <span>${p.name}</span>
+          <span class="qty"><button onclick="change(${i},-1)">-</button> ${n} <button onclick="change(${i},1)">+</button></span>
+          <span>${p.price * n} ${currency}</span>
+        </div>`;
+    });
+    document.getElementById("count").textContent = count;
+    document.getElementById("total").textContent = count ? "المجموع: " + total + " " + currency : "السلة فارغة";
+  }
+
+  function sendOrder() {
+    if (!Object.keys(cart).length) return;
+    let msg = "السلام عليكم، أريد أن أطلب:\n";
+    let total = 0;
+    Object.keys(cart).forEach(i => {
+      const p = products[i], n = cart[i];
+      total += p.price * n;
+      msg += "- " + p.name + " × " + n + " = " + (p.price * n) + " " + currency + "\n";
+    });
+    msg += "المجموع: " + total + " " + currency;
+    window.open("https://wa.me/" + whatsapp + "?text=" + encodeURIComponent(msg), "_blank");
+  }
+
+  render();
+  updateCart();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لابس</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Tahoma, Arial, sans-serif; background: #ffffff; color: #222; }
+  header { background: #c8102e; color: #fff; text-align: center; padding: 28px 16px; position: relative; }
+  header h1 { font-size: 2rem; }
+  header p { margin-top: 6px; opacity: .9; }
+  #cartBtn { position: absolute; left: 16px; top: 20px; background: #fff; color: #c8102e; border: none; border-radius: 20px; padding: 8px 16px; font-weight: bold; cursor: pointer; font-size: 1rem; }
+  .tools { max-width: 1100px; margin: 20px auto 0; padding: 0 24px; }
+  #search { width: 100%; padding: 10px 14px; border: 2px solid #c8102e; border-radius: 8px; font-size: 1rem; }
+  .cats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .cat { background: #fff; color: #c8102e; border: 2px solid #c8102e; border-radius: 20px; padding: 6px 16px; cursor: pointer; font-size: .95rem; }
+  .cat.active { background: #c8102e; color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; padding: 24px; max-width: 1100px; margin: 0 auto; }
+  .card { border: 2px solid #c8102e; border-radius: 10px; overflow: hidden; background: #fff; aspect-ratio: 1 / 1; display: flex; flex-direction: column; }
+  .card img { width: 100%; flex: 1; min-height: 0; object-fit: cover; background: #f2f2f2; }
+  .info { padding: 10px; text-align: center; }
+  .name { font-weight: bold; }
+  .price { color: #c8102e; font-weight: bold; margin-top: 4px; }
+  .card { position: relative; }
+  .badge { position: absolute; top: 8px; right: 8px; background: #c8102e; color: #fff; padding: 3px 10px; border-radius: 12px; font-size: .8rem; font-weight: bold; z-index: 1; }
+  .card.soldout { filter: grayscale(1); opacity: .6; }
+  .card.soldout .badge { background: #555; }
+  .btn:disabled { background: #999; cursor: not-allowed; }
+  .btn { display: inline-block; margin-top: 8px; background: #c8102e; color: #fff; padding: 6px 14px; border: none; border-radius: 6px; font-size: .9rem; cursor: pointer; }
+  #panel { position: fixed; top: 0; left: 0; width: 320px; max-width: 100%; height: 100%; background: #fff; border-right: 3px solid #c8102e; padding: 16px; transform: translateX(-100%); transition: transform .25s; overflow-y: auto; z-index: 10; }
+  #panel.open { transform: translateX(0); }
+  #panel h2 { color: #c8102e; margin-bottom: 12px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; gap: 8px; }
+  .qty button { background: #c8102e; color: #fff; border: none; border-radius: 4px; width: 26px; height: 26px; cursor: pointer; }
+  #total { font-weight: bold; margin: 14px 0; color: #c8102e; }
+  #send { width: 100%; background: #c8102e; color: #fff; border: none; border-radius: 8px; padding: 12px; font-size: 1rem; cursor: pointer; }
+  #close { background: none; border: none; font-size: 1.4rem; cursor: pointer; float: left; color: #c8102e; }
+  footer { background: #c8102e; color: #fff; text-align: center; padding: 14px; margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <button id="cartBtn" onclick="togglePanel()">السلة (<span id="count">0</span>)</button>
+  <h1>لابس</h1>
+  <p>متجر القرطاسية</p>
+</header>
+
+<div class="tools">
+  <input id="search" type="search" placeholder="ابحث عن منتج...">
+  <div class="cats" id="cats"></div>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div id="panel">
+  <button id="close" onclick="togglePanel()">×</button>
+  <h2>سلتك</h2>
+  <div id="items"></div>
+  <div id="total"></div>
+  <button id="send" onclick="sendOrder()">أرسل الطلب عبر واتساب</button>
+</div>
+
+<footer>للطلب تواصل معنا على واتساب</footer>
+
+<script>
+  // ===== غيّر هنا فقط =====
+  // رقم الواتساب بدون صفر وبدون زائد، مع كود الدولة
+  const whatsapp = "218910000000";
+  const currency = "د.ل";
+
+  // كل منتج: الاسم، السعر، رابط الصورة، التصنيف
+  // اختياري: badge: "جديد" يضيف شارة، و soldout: true يحوله إلى نفد
+  const products = [
+    { name: "دفتر ملاحظات", price: 15, image: "images/notebook.jpg", cat: "دفاتر", badge: "الأكثر طلباً" },
+    { name: "قلم حبر", price: 5, image: "images/pen.jpg", cat: "أقلام" },
+    { name: "دفتر رسم", price: 18, image: "images/sketchbook.jpg", cat: "فنون", badge: "جديد" },
+    { name: "علبة ألوان خشبية", price: 25, image: "images/pencils.jpg", cat: "فنون" },
+    { name: "ألوان مائية", price: 28, image: "images/watercolor.jpg", cat: "فنون", soldout: true },
+    { name: "مقلمة قماش", price: 12, image: "images/pencilcase.jpg", cat: "أدوات" },
+    { name: "ملصقات ملاحظات", price: 6, image: "images/stickynotes.jpg", cat: "أدوات" },
+    { name: "طقم أقلام تحديد", price: 22, image: "images/markers.jpg", cat: "أقلام" },
+    { name: "مفكرة جلد", price: 30, image: "images/planner.jpg", cat: "دفاتر" },
+    { name: "حقيبة قماش", price: 20, image: "images/bag.jpg", cat: "أدوات" }
+  ];
+  // ========================
+
+  let cart = JSON.parse(localStorage.getItem("labsCart") || "{}");
+  let activeCat = "الكل";
+  const grid = document.getElementById("grid");
+  const searchBox = document.getElementById("search");
+
+  const cats = ["الكل", ...new Set(products.map(p => p.cat))];
+  const catsDiv = document.getElementById("cats");
+  cats.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "cat" + (c === "الكل" ? " active" : "");
+    b.textContent = c;
+    b.onclick = () => {
+      activeCat = c;
+      document.querySelectorAll(".cat").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      render();
+    };
+    catsDiv.appendChild(b);
+  });
+
+  function render() {
+    const q = searchBox.value.trim();
+    grid.innerHTML = "";
+    products.forEach((p, i) => {
+      if (activeCat !== "الكل" && p.cat !== activeCat) return;
+      if (q && !p.name.includes(q)) return;
+      const tag = p.soldout ? "نفد" : (p.badge || "");
+      grid.innerHTML += `
+        <div class="card ${p.soldout ? "soldout" : ""}">
+          ${tag ? `<span class="badge">${tag}</span>` : ""}
+          <img src="${p.image}" alt="${p.name}">
+          <div class="info">
+            <div class="name">${p.name}</div>
+            <div class="price">${p.price} ${currency}</div>
+            <button class="btn" ${p.soldout ? "disabled" : ""} onclick="addToCart(${i})">${p.soldout ? "نفد" : "أضف للسلة"}</button>
+          </div>
+        </div>`;
+    });
+  }
+  searchBox.addEventListener("input", render);
+
+  function addToCart(i) { cart[i] = (cart[i] || 0) + 1; updateCart(); }
+  function change(i, d) { cart[i] += d; if (cart[i] <= 0) delete cart[i]; updateCart(); }
+  function togglePanel() { document.getElementById("panel").classList.toggle("open"); }
+
+  function updateCart() {
+    localStorage.setItem("labsCart", JSON.stringify(cart));
+    const items = document.getElementById("items");
+    let total = 0, count = 0;
+    items.innerHTML = "";
+    Object.keys(cart).forEach(i => {
+      const p = products[i], n = cart[i];
+      total += p.price * n; count += n;
+      items.innerHTML += `
+        <div class="row">
+          <span>${p.name}</span>
+          <span class="qty"><button onclick="change(${i},-1)">-</button> ${n} <button onclick="change(${i},1)">+</button></span>
+          <span>${p.price * n} ${currency}</span>
+        </div>`;
+    });
+    document.getElementById("count").textContent = count;
+    document.getElementById("total").textContent = count ? "المجموع: " + total + " " + currency : "السلة فارغة";
+  }
+
+  function sendOrder() {
+    if (!Object.keys(cart).length) return;
+    let msg = "السلام عليكم، أريد أن أطلب:\n";
+    let total = 0;
+    Object.keys(cart).forEach(i => {
+      const p = products[i], n = cart[i];
+      total += p.price * n;
+      msg += "- " + p.name + " × " + n + " = " + (p.price * n) + " " + currency + "\n";
+    });
+    msg += "المجموع: " + total + " " + currency;
+    window.open("https://wa.me/" + whatsapp + "?text=" + encodeURIComponent(msg), "_blank");
+  }
+
+  render();
+  updateCart();
+</script>
+</body>
+</html>
